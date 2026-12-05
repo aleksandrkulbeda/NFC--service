@@ -29,7 +29,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
             }
         }
     </script>
-<script src="/_aistudio-iframe.js?v=6634132a"></script></head>
+<script src="/_aistudio-iframe.js?v=659ba4cc"></script></head>
 <body class="bg-[#040D1D] text-slate-100 font-sans min-h-screen flex flex-col selection:bg-orange-500 selection:text-white">
 
     <!-- HEADER -->
@@ -696,7 +696,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                         <h4 class="font-bold text-white text-sm">Шаг 3: Сохранение и фиксация</h4>
                         <p class="text-xs text-slate-400 mt-1">Данные будут зафиксированы в корпоративную базу Мобил 1 и отправлены клиенту на портал.</p>
                     </div>
-                    <button type="submit" id="btn-commit-sto" class="w-full sm:w-auto bg-gradient-to-r from-red-600 to-red-750 hover:from-red-500 hover:to-red-650 active:scale-[0.98] text-white px-8 py-4 rounded-xl font-bold shadow-lg shadow-red-950/20 transition-all flex items-center justify-center space-x-3">
+                    <button type="submit" id="btn-commit-sto" class="w-full sm:w-auto bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 active:scale-[0.98] text-white px-8 py-4 rounded-xl font-bold shadow-lg shadow-red-950/20 transition-all flex items-center justify-center space-x-3">
                         <svg class="w-5 h-5 text-red-200" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v6m3-3H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                         <span>Зафиксировать ТО в базу</span>
                     </button>
@@ -1018,8 +1018,8 @@ window.$RefreshSig$ = () => (type) => type;</script>
         // 🔑 НАСТРОЙКИ SUPABASE (Вставьте ваши URL и Ключ доступа прямо сюда):
         // =========================================================================
         const SUPABASE_CONFIG = {
-            url: "https://nrqsfkpomswnjwlencgk.supabase.co", // Например: "https://your-project.supabase.co"
-            key: "sb_publishable_umhXgBNXFXzLNdh7tI4O_w_2fTDdNlW"  // Например: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+            url: "", // Например: "https://nrqsfkpomswnjwlencgk.supabase.co"
+            key: ""  // Например: "sb_publishable_umhXgBNXFXzLNdh7tI4O_w_2fTDdNlW"
         };
 
         // Utility: allow setting Supabase credentials dynamically from browser console or URL
@@ -1032,17 +1032,6 @@ window.$RefreshSig$ = () => (type) => type;</script>
         };
 
         function getSupabaseConfig() {
-            // Check URL query parameters for dynamic setup (e.g. ?sb_url=...&sb_key=...)
-            try {
-                const p = new URLSearchParams(window.location.search);
-                const qUrl = p.get('supabase_url') || p.get('sb_url') || p.get('sbUrl');
-                const qKey = p.get('supabase_key') || p.get('sb_key') || p.get('sbKey') || p.get('anon_key');
-                if (qUrl && qKey) {
-                    localStorage.setItem('mobil1_supabase_url', qUrl.trim());
-                    localStorage.setItem('mobil1_supabase_key', qKey.trim());
-                }
-            } catch(e) {}
-
             const url = (
                 window._supabaseServerUrl || 
                 SUPABASE_CONFIG.url || 
@@ -1173,16 +1162,26 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 console.warn("Supabase lookup warning:", e);
             }
 
-            const currentStationId = activeStoProfile.stationId || 'aksukent';
+            const recordStationId = String(
+                record.station_id ||
+                record.stationId ||
+                (existingRow && existingRow.data && (existingRow.data.station_id || existingRow.data.stationId)) ||
+                (existingRow && existingRow.station_id) ||
+                activeStoProfile.stationId ||
+                'aksukent'
+            ).trim();
             const cleanPlate = normalizePlate(record.licensePlate || record.carNumber || record.carPlate || '');
+            const cloudRecordData = { ...record, station_id: recordStationId, syncedToSupabase: true };
+            delete cloudRecordData.pendingLocalSync;
+
             const payload = {
                 [colName]: cleanFob,
-                station_id: currentStationId,
-                data: record,
+                station_id: recordStationId,
+                data: cloudRecordData,
                 updated_at: now
             };
             if (window._supabaseHasStationIdCol) {
-                payload.station_id = currentStationId;
+                payload.station_id = recordStationId;
             }
             if (window._supabaseHasPlateCol && cleanPlate) {
                 payload.license_plate = cleanPlate;
@@ -1223,7 +1222,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 // If column was missing in empty table, try alternate column name
                 if (insErr.code === "42703" || (insErr.message && insErr.message.includes("column"))) {
                     const altCol = colName === "fobId" ? "fob_id" : "fobId";
-                    const altPayload = { [altCol]: cleanFob, data: record, updated_at: now };
+                    const altPayload = { [altCol]: cleanFob, data: cloudRecordData, updated_at: now };
                     const { error: altIns } = await client.from("diagnostics").insert(altPayload);
                     if (!altIns) {
                         window._supabaseWorkingCol = altCol;
@@ -1249,10 +1248,18 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 stationWhatsapp: '+7 (701) 599-11-18',
                 stationGisUrl: 'https://2gis.kz/shymkent/firm/70000001080559022',
                 stationCity: 'Аксукент',
-                stationAddress: 'ул. Жибек Жолы',
-                pin: '1234'
+                stationAddress: 'ул. Жибек Жолы'
             }
         ];
+
+        function stripSecretStationFields(obj) {
+            if (!obj || typeof obj !== 'object') return obj;
+            const clean = { ...obj };
+            delete clean.pin;
+            delete clean.pinCode;
+            delete clean.pin_hash;
+            return clean;
+        }
 
         function normalizeStoKey(str) {
             return String(str || '')
@@ -1268,7 +1275,8 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 if (stored) {
                     const parsed = JSON.parse(stored);
                     if (Array.isArray(parsed) && parsed.length > 0) {
-                        parsed.forEach(r => {
+                        const sanitized = parsed.map(raw => {
+                            const r = stripSecretStationFields(raw);
                             const key = normalizeStoKey(r.stationName);
                             if (key.includes('аксукент') || r.chipUid === 'STO-CHIP-30003' || r.stationId === 'aksukent') {
                                 if (!r.stationGisUrl || r.stationGisUrl === 'https://2gis.kz/shymkent') {
@@ -1279,8 +1287,9 @@ window.$RefreshSig$ = () => (type) => type;</script>
                                 }
                                 if (!r.stationId) r.stationId = 'aksukent';
                             }
+                            return r;
                         });
-                        return parsed;
+                        return sanitized;
                     }
                 }
             } catch(e) {}
@@ -1289,22 +1298,23 @@ window.$RefreshSig$ = () => (type) => type;</script>
 
         function saveStoChipRegistry(list) {
             try {
-                localStorage.setItem('nfc_servis_sto_chip_registry', JSON.stringify(list));
+                const safeList = Array.isArray(list) ? list.map(stripSecretStationFields) : [];
+                localStorage.setItem('nfc_servis_sto_chip_registry', JSON.stringify(safeList));
             } catch(e) {}
         }
 
-        // Active authenticated workstation profile
+        // Active authenticated workstation profile (PIN is verified on server only and never stored in browser storage)
         let activeStoProfile = {
             stationId: 'aksukent',
             stoFobId: 'STO-CHIP-30003',
             stationName: 'Mobil 1 Сервис Аксукент',
             stationWhatsapp: '+7 (701) 599-11-18',
             stationGisUrl: 'https://2gis.kz/shymkent/firm/70000001080559022',
-            stationCity: 'Аксукент',
-            pinCode: '1234'
+            stationCity: 'Аксукент'
         };
+        let _sessionVerifiedPin = '';
 
-        // Asynchronously load stations from Supabase 'stations' table
+        // Asynchronously load public stations from Supabase via safe RPC (without pin column)
         async function loadStationsFromSupabase() {
             await ensureSupabaseConfig();
             const client = getSupabaseClient();
@@ -1313,11 +1323,26 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 return;
             }
             try {
+                let data = null;
+                let error = null;
+
                 const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000));
-                const fetchPromise = client.from('stations').select('*');
-                const { data, error } = await Promise.race([fetchPromise, timeoutPromise]);
+                const rpcRes = await Promise.race([client.rpc('get_public_stations'), timeoutPromise]);
+
+                if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+                    data = rpcRes.data;
+                } else {
+                    const fallbackTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000));
+                    const fallbackRes = await Promise.race([
+                        client.from('stations').select('id, name, phone, gis_url, address, city, fob_id'),
+                        fallbackTimeout
+                    ]);
+                    data = fallbackRes.data;
+                    error = fallbackRes.error;
+                }
+
                 if (!error && Array.isArray(data) && data.length > 0) {
-                    console.log('✓ Синхронизировано станций из Supabase таблицы "stations":', data.length);
+                    console.log('✓ Синхронизировано станций из Supabase (без секретных полей):', data.length);
                     const registry = data.map(row => {
                         const sId = String(row.id || '').trim();
                         const sName = String(row.name || row.station_name || ('СТО ' + sId)).trim();
@@ -1333,8 +1358,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                             stationWhatsapp: sPhone || '+7 (701) 599-11-18',
                             stationGisUrl: sGis,
                             stationAddress: sAddress,
-                            stationCity: sCity,
-                            pin: String(row.pin || '1234').trim()
+                            stationCity: sCity
                         };
                     });
                     saveStoChipRegistry(registry);
@@ -1353,32 +1377,32 @@ window.$RefreshSig$ = () => (type) => type;</script>
                             activeStoProfile.stationGisUrl = curMatch.stationGisUrl;
                             activeStoProfile.stationAddress = curMatch.stationAddress;
                             activeStoProfile.stationCity = curMatch.stationCity;
-                            activeStoProfile.pinCode = curMatch.pin;
                             activeStoProfile.stoFobId = curMatch.chipUid;
                             updateStoHeaderUI();
                         }
                     }
                 } else if (error) {
-                    console.warn('[Stations] Запрос к таблице "stations" вернул ошибку:', error);
+                    console.warn('[Stations] Запрос списка станций вернул ошибку:', error);
                 }
             } catch(e) {
-                console.warn("Supabase stations table fetch note:", e);
+                console.warn("Supabase stations fetch note:", e);
             }
         }
 
         // Server-side isolation loader via RPC get_station_cars
-        async function loadStationCarsFromServer() {
+        async function loadStationCarsFromServer(verifiedPin) {
             const client = getSupabaseClient();
             if (!client) return [];
             
             const stationId = activeStoProfile.stationId || 'aksukent';
-            const pin = activeStoProfile.pinCode || '1234';
+            const pinToUse = String(verifiedPin || _sessionVerifiedPin || '').trim();
+            if (!pinToUse) return [];
             
             try {
                 // Call server RPC function: strict isolation enforced by database
                 const { data, error } = await client.rpc('get_station_cars', {
                     p_station_id: stationId,
-                    p_pin: pin
+                    p_pin: pinToUse
                 });
 
                 if (!error && Array.isArray(data)) {
@@ -1386,6 +1410,8 @@ window.$RefreshSig$ = () => (type) => type;</script>
                     const parsedList = data.map(row => {
                         const rec = (row.data && typeof row.data === 'object') ? { ...row, ...row.data } : row;
                         if (!rec.station_id) rec.station_id = stationId;
+                        rec.syncedToSupabase = true;
+                        delete rec.pendingLocalSync;
                         return rec;
                     });
                     
@@ -1510,8 +1536,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 stationWhatsapp: '',
                 stationGisUrl: '',
                 stationAddress: '',
-                stationCity: '',
-                pinCode: ''
+                stationCity: ''
             };
 
             // 2. Hide all other modals to avoid exposing other stations
@@ -1623,11 +1648,10 @@ window.$RefreshSig$ = () => (type) => type;</script>
                     stationWhatsapp: found.stationWhatsapp || '+7 (701) 599-11-18',
                     stationGisUrl: found.stationGisUrl || '',
                     stationAddress: found.stationAddress || '',
-                    stationCity: found.stationCity || '',
-                    pinCode: String(found.pin || '1234').trim()
+                    stationCity: found.stationCity || ''
                 };
                 try {
-                    localStorage.setItem('nfc_servis_active_sto_profile', JSON.stringify(activeStoProfile));
+                    localStorage.setItem('nfc_servis_active_sto_profile', JSON.stringify(stripSecretStationFields(activeStoProfile)));
                 } catch(e){}
                 updateStoHeaderUI();
                 openStoAuthModal(found.chipUid);
@@ -1726,11 +1750,10 @@ window.$RefreshSig$ = () => (type) => type;</script>
                     stationWhatsapp: found.stationWhatsapp || '+7 (701) 599-11-18',
                     stationGisUrl: found.stationGisUrl || '',
                     stationAddress: found.stationAddress || '',
-                    stationCity: found.stationCity || '',
-                    pinCode: String(found.pin || '1234').trim()
+                    stationCity: found.stationCity || ''
                 };
                 try {
-                    localStorage.setItem('nfc_servis_active_sto_profile', JSON.stringify(activeStoProfile));
+                    localStorage.setItem('nfc_servis_active_sto_profile', JSON.stringify(stripSecretStationFields(activeStoProfile)));
                 } catch(e){}
 
                 updateStoHeaderUI();
@@ -1738,8 +1761,16 @@ window.$RefreshSig$ = () => (type) => type;</script>
             } else {
                 hideUnregisteredStationBlockScreen();
                 try {
+                    // Clean up legacy client-side PIN lockout keys and strip any legacy stored PINs
+                    localStorage.removeItem('sto_pin_failed_attempts');
+                    localStorage.removeItem('sto_pin_lockout_until');
                     const saved = localStorage.getItem('nfc_servis_active_sto_profile') || localStorage.getItem('mobil1_active_sto_profile');
-                    if (saved) activeStoProfile = Object.assign(activeStoProfile, JSON.parse(saved));
+                    if (saved) {
+                        const cleanSaved = stripSecretStationFields(JSON.parse(saved));
+                        activeStoProfile = Object.assign(activeStoProfile, cleanSaved);
+                        localStorage.setItem('nfc_servis_active_sto_profile', JSON.stringify(stripSecretStationFields(activeStoProfile)));
+                        localStorage.setItem('mobil1_active_sto_profile', JSON.stringify(stripSecretStationFields(activeStoProfile)));
+                    }
                 } catch(e){}
                 updateStoHeaderUI();
                 if (sessionStorage.getItem('sto_session_authorized') === 'true') {
@@ -1802,7 +1833,6 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 activeStoProfile.stationName = match.stationName;
                 activeStoProfile.stationWhatsapp = match.stationWhatsapp;
                 activeStoProfile.stationGisUrl = match.stationGisUrl || '';
-                activeStoProfile.pinCode = match.pin || '1234';
 
                 if (nameIn) nameIn.value = match.stationName;
                 if (waIn) waIn.value = match.stationWhatsapp;
@@ -1819,7 +1849,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                                     <span class="text-slate-300">📱 WhatsApp:</span> <b>${match.stationWhatsapp}</b><br>
                                     <span class="text-emerald-300">📍 Ссылка 2ГИС:</span> <b>${match.stationGisUrl || 'Не указана'}</b>
                                 </p>
-                                <p class="text-slate-400 text-[10px]">Для входа введите 4-значный ПИН-код (по умолчанию 1234).</p>
+                                <p class="text-slate-400 text-[10px]">Для входа введите 4-значный ПИН-код вашей станции.</p>
                             </div>
                         </div>
                     `;
@@ -1828,6 +1858,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                     loginBtn.disabled = false;
                     loginBtn.innerText = `Войти под СТО "${match.stationName}"`;
                 }
+                syncStoLockoutStatusFromServer(activeStoProfile.stationId || activeStoProfile.stoFobId);
             } else {
                 // UNREGISTERED CHIP -> Trigger strict block screen and isolation!
                 showUnregisteredStationBlockScreen(chipUid);
@@ -1860,7 +1891,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 return;
             }
 
-            // Set active profile for this verified station
+            // Set active profile for this verified station (PIN stays strictly server-side)
             activeStoProfile = {
                 stationId: match.stationId,
                 stoFobId: match.chipUid,
@@ -1868,8 +1899,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 stationWhatsapp: match.stationWhatsapp || '+7 (701) 599-11-18',
                 stationGisUrl: match.stationGisUrl || '',
                 stationAddress: match.stationAddress || '',
-                stationCity: match.stationCity || '',
-                pinCode: String(match.pin || '1234').trim()
+                stationCity: match.stationCity || ''
             };
 
             const nameDisplay = document.getElementById('login-modal-station-name');
@@ -1880,6 +1910,8 @@ window.$RefreshSig$ = () => (type) => type;</script>
             if (uidDisplay) {
                 uidDisplay.innerText = match.chipUid;
             }
+            const pinErr = document.getElementById('sto-pin-error');
+            if (pinErr) pinErr.classList.add('hidden');
 
             const modal = document.getElementById('sto-auth-modal');
             if (modal) {
@@ -1887,7 +1919,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 modal.style.display = 'flex';
             }
 
-            updateStoPinLockoutUI();
+            syncStoLockoutStatusFromServer(activeStoProfile.stationId || activeStoProfile.stoFobId);
 
             const pinInput = document.getElementById('input-sto-pin');
             if (pinInput && !getStoPinLockoutState().isLocked) {
@@ -2003,28 +2035,71 @@ window.$RefreshSig$ = () => (type) => type;</script>
         }
 
         // =========================================================================
-        // PIN BRUTE-FORCE LOCKOUT PROTECTION (5 ATTEMPTS -> 1 HOUR LOCKOUT)
+        // SERVER-SIDE PIN VERIFICATION & BRUTE-FORCE LOCKOUT (SUPABASE RPC)
         // =========================================================================
-        const STO_PIN_LOCKOUT_MS = 60 * 60 * 1000; // 1 hour lockout
         const STO_PIN_MAX_ATTEMPTS = 5;
         let _stoPinCountdownTimer = null;
+        let _stoAuthSubmitting = false;
+        let _serverStoLockout = {
+            stationKey: '',
+            isLocked: false,
+            lockoutUntilMs: 0,
+            attemptsLeft: STO_PIN_MAX_ATTEMPTS
+        };
 
         function getStoPinLockoutState() {
+            const curKey = String(activeStoProfile.stationId || activeStoProfile.stoFobId || '').trim().toLowerCase();
+            if (!_serverStoLockout.isLocked || (_serverStoLockout.stationKey && curKey && _serverStoLockout.stationKey !== curKey)) {
+                return { isLocked: false, remainingMs: 0, attemptsLeft: STO_PIN_MAX_ATTEMPTS };
+            }
+            const remainingMs = Math.max(0, _serverStoLockout.lockoutUntilMs - Date.now());
+            if (remainingMs <= 0) {
+                _serverStoLockout.isLocked = false;
+                _serverStoLockout.lockoutUntilMs = 0;
+                return { isLocked: false, remainingMs: 0, attemptsLeft: STO_PIN_MAX_ATTEMPTS };
+            }
+            return { isLocked: true, remainingMs, attemptsLeft: 0 };
+        }
+
+        function applyServerLockoutPayload(stationKey, payload) {
+            const key = String(stationKey || activeStoProfile.stationId || activeStoProfile.stoFobId || '').trim().toLowerCase();
+            const isLocked = !!(payload && payload.locked);
+            const remainingSec = Math.max(0, parseInt(payload && payload.remaining_seconds ? payload.remaining_seconds : 0, 10) || 0);
+            const attemptsLeft = (payload && typeof payload.attempts_left === 'number') ? payload.attempts_left : STO_PIN_MAX_ATTEMPTS;
+
+            _serverStoLockout = {
+                stationKey: key,
+                isLocked: isLocked && remainingSec > 0,
+                lockoutUntilMs: (isLocked && remainingSec > 0) ? (Date.now() + remainingSec * 1000) : 0,
+                attemptsLeft
+            };
+            updateStoPinLockoutUI();
+        }
+
+        async function syncStoLockoutStatusFromServer(stationKey) {
+            const key = String(stationKey || activeStoProfile.stationId || activeStoProfile.stoFobId || '').trim();
+            if (!key) {
+                updateStoPinLockoutUI();
+                return;
+            }
+            await ensureSupabaseConfig();
+            const client = getSupabaseClient();
+            if (!client) {
+                updateStoPinLockoutUI();
+                return;
+            }
             try {
-                const lockoutUntil = parseInt(localStorage.getItem('sto_pin_lockout_until') || '0', 10);
-                const attempts = parseInt(localStorage.getItem('sto_pin_failed_attempts') || '0', 10);
-                const now = Date.now();
-                if (lockoutUntil && now < lockoutUntil) {
-                    return { isLocked: true, remainingMs: lockoutUntil - now, attempts };
+                const { data, error } = await client.rpc('get_station_lockout_status', {
+                    p_station_id: key
+                });
+                if (!error && data && typeof data === 'object') {
+                    applyServerLockoutPayload(key, data);
+                } else {
+                    updateStoPinLockoutUI();
                 }
-                if (lockoutUntil && now >= lockoutUntil) {
-                    localStorage.removeItem('sto_pin_lockout_until');
-                    localStorage.removeItem('sto_pin_failed_attempts');
-                    return { isLocked: false, remainingMs: 0, attempts: 0 };
-                }
-                return { isLocked: false, remainingMs: 0, attempts };
             } catch(e) {
-                return { isLocked: false, remainingMs: 0, attempts: 0 };
+                console.warn('[Auth] Lockout status check note:', e);
+                updateStoPinLockoutUI();
             }
         }
 
@@ -2050,8 +2125,8 @@ window.$RefreshSig$ = () => (type) => type;</script>
                     const secs = totalSec % 60;
                     const timeStr = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
                     pinErr.innerHTML = `
-                        <div class="text-rose-400 font-black text-xs uppercase tracking-wider">⛔ ВВОД PIN ЗАБЛОКИРОВАН НА 1 ЧАС</div>
-                        <div class="text-[11px] text-rose-300 mt-1">Превышено количество неверных попыток (5 из 5).</div>
+                        <div class="text-rose-400 font-black text-xs uppercase tracking-wider">⛔ ВВОД PIN ВРЕМЕННО ЗАБЛОКИРОВАН</div>
+                        <div class="text-[11px] text-rose-300 mt-1">Превышено количество неверных попыток (защита на сервере).</div>
                         <div class="text-xs font-mono font-black text-amber-300 mt-1.5 bg-amber-950/70 border border-amber-800/60 py-1 px-2.5 rounded-lg inline-block">
                             ⏳ Разблокировка через: ${timeStr}
                         </div>
@@ -2065,7 +2140,9 @@ window.$RefreshSig$ = () => (type) => type;</script>
                         if (!cur.isLocked) {
                             clearInterval(_stoPinCountdownTimer);
                             _stoPinCountdownTimer = null;
+                            if (pinErr) pinErr.classList.add('hidden');
                             updateStoPinLockoutUI();
+                            syncStoLockoutStatusFromServer(activeStoProfile.stationId || activeStoProfile.stoFobId);
                         } else {
                             updateStoPinLockoutUI();
                         }
@@ -2080,62 +2157,104 @@ window.$RefreshSig$ = () => (type) => type;</script>
                     pinInput.disabled = false;
                     pinInput.classList.remove('opacity-40', 'cursor-not-allowed');
                 }
-                if (loginBtn) {
+                if (loginBtn && !_stoAuthSubmitting) {
                     loginBtn.disabled = false;
                     loginBtn.classList.remove('opacity-40', 'cursor-not-allowed');
                 }
             }
         }
 
-        function saveStoProfile() {
+        async function saveStoProfile() {
+            if (_stoAuthSubmitting) return;
+
             const lockout = getStoPinLockoutState();
             if (lockout.isLocked) {
                 updateStoPinLockoutUI();
                 return;
             }
 
-            const pinIn = document.getElementById('input-sto-pin')?.value.trim();
-            const expectedPin = activeStoProfile.pinCode || '1234';
+            const inputElem = document.getElementById('input-sto-pin');
+            const loginBtn = document.getElementById('sto-login-btn');
             const pinErr = document.getElementById('sto-pin-error');
+            const pinIn = (inputElem ? inputElem.value : '').trim();
 
-            computePinHash(pinIn).then(inputHash => {
-                return computePinHash(expectedPin).then(expectedHash => {
-                    if (!pinIn || inputHash !== expectedHash) {
-                        let attempts = parseInt(localStorage.getItem('sto_pin_failed_attempts') || '0', 10) + 1;
-                        localStorage.setItem('sto_pin_failed_attempts', attempts);
+            if (!pinIn) {
+                if (pinErr) {
+                    pinErr.classList.remove('hidden');
+                    pinErr.innerHTML = `⚠️ Введите ПИН-код станции.`;
+                }
+                if (inputElem) inputElem.focus();
+                return;
+            }
 
-                        if (attempts >= STO_PIN_MAX_ATTEMPTS) {
-                            const lockoutUntil = Date.now() + STO_PIN_LOCKOUT_MS;
-                            localStorage.setItem('sto_pin_lockout_until', lockoutUntil);
-                            updateStoPinLockoutUI();
-                        } else {
-                            if (pinErr) {
-                                pinErr.classList.remove('hidden');
-                                pinErr.innerHTML = `❌ Неверный ПИН-код! Осталось попыток: <b class="text-white">${STO_PIN_MAX_ATTEMPTS - attempts}</b>`;
-                            }
-                        }
-                        const inputElem = document.getElementById('input-sto-pin');
-                        if (inputElem) {
-                            inputElem.value = '';
-                            if (attempts < STO_PIN_MAX_ATTEMPTS) inputElem.focus();
-                        }
-                        return;
+            const stationKey = String(activeStoProfile.stationId || activeStoProfile.stoFobId || '').trim();
+            if (!stationKey) {
+                if (pinErr) {
+                    pinErr.classList.remove('hidden');
+                    pinErr.innerHTML = `❌ Станция не определена. Приложите чип СТО.`;
+                }
+                return;
+            }
+
+            await ensureSupabaseConfig();
+            const client = getSupabaseClient();
+            if (!client || !navigator.onLine) {
+                if (pinErr) {
+                    pinErr.classList.remove('hidden');
+                    pinErr.innerHTML = `⚠️ Для проверки ПИН-кода требуется подключение к интернету и Supabase.`;
+                }
+                return;
+            }
+
+            _stoAuthSubmitting = true;
+            const prevBtnText = loginBtn ? loginBtn.innerText : '';
+            if (loginBtn) {
+                loginBtn.disabled = true;
+                loginBtn.innerText = 'Проверка ПИН-кода...';
+            }
+
+            try {
+                const { data, error } = await client.rpc('verify_station_login', {
+                    p_station_id: stationKey,
+                    p_pin: pinIn
+                });
+
+                if (error || !data || typeof data !== 'object') {
+                    console.error('[Auth] verify_station_login RPC error:', error);
+                    if (pinErr) {
+                        pinErr.classList.remove('hidden');
+                        pinErr.innerHTML = `⚠️ Ошибка проверки на сервере Supabase. Попробуйте ещё раз.`;
                     }
+                    return;
+                }
 
-                    // Successful login -> Reset attempts and timer
-                    localStorage.removeItem('sto_pin_failed_attempts');
-                    localStorage.removeItem('sto_pin_lockout_until');
-                    if (_stoPinCountdownTimer) {
-                        clearInterval(_stoPinCountdownTimer);
-                        _stoPinCountdownTimer = null;
-                    }
+                if (data.ok === true) {
+                    // Server verified PIN -> clear lockout, update safe station metadata, authorize session
+                    applyServerLockoutPayload(stationKey, { locked: false, remaining_seconds: 0, attempts_left: STO_PIN_MAX_ATTEMPTS });
                     if (pinErr) pinErr.classList.add('hidden');
 
+                    if (data.station && typeof data.station === 'object') {
+                        const st = stripSecretStationFields(data.station);
+                        activeStoProfile.stationId = String(st.id || activeStoProfile.stationId || '').trim();
+                        activeStoProfile.stationName = String(st.name || st.station_name || activeStoProfile.stationName || '').trim();
+                        activeStoProfile.stationWhatsapp = String(st.phone || st.whatsapp || activeStoProfile.stationWhatsapp || '+7 (701) 599-11-18').trim();
+                        activeStoProfile.stationGisUrl = String(st.gis_url || st.gisUrl || activeStoProfile.stationGisUrl || '').trim();
+                        activeStoProfile.stationAddress = String(st.address || activeStoProfile.stationAddress || '').trim();
+                        activeStoProfile.stationCity = String(st.city || activeStoProfile.stationCity || '').trim();
+                        activeStoProfile.stoFobId = String(st.fob_id || st.chip_uid || activeStoProfile.stoFobId || '').trim();
+                    }
+
+                    // Keep PIN strictly in JS memory for current session RPC calls (never saved to storage)
+                    _sessionVerifiedPin = pinIn;
+                    const safeProfile = stripSecretStationFields(activeStoProfile);
+
                     try {
+                        localStorage.removeItem('sto_pin_failed_attempts');
+                        localStorage.removeItem('sto_pin_lockout_until');
                         sessionStorage.setItem('sto_session_authorized', 'true');
-                        sessionStorage.setItem('sto_active_profile', JSON.stringify(activeStoProfile));
-                        localStorage.setItem('nfc_servis_active_sto_profile', JSON.stringify(activeStoProfile));
-                        localStorage.setItem('mobil1_active_sto_profile', JSON.stringify(activeStoProfile));
+                        sessionStorage.setItem('sto_active_profile', JSON.stringify(safeProfile));
+                        localStorage.setItem('nfc_servis_active_sto_profile', JSON.stringify(safeProfile));
+                        localStorage.setItem('mobil1_active_sto_profile', JSON.stringify(safeProfile));
                     } catch(e){}
                     
                     updateStoHeaderUI();
@@ -2150,7 +2269,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
 
                     // Fetch server-isolated cars belonging strictly to this station
                     try {
-                        loadStationCarsFromServer();
+                        loadStationCarsFromServer(pinIn);
                     } catch(e) {}
 
                     if (window._pendingQueryFob) {
@@ -2162,8 +2281,45 @@ window.$RefreshSig$ = () => (type) => type;</script>
                             }
                         }, 200);
                     }
-                });
-            });
+                    return;
+                }
+
+                // Server rejected PIN or reported lockout
+                if (data.locked === true) {
+                    applyServerLockoutPayload(stationKey, data);
+                } else if (data.reason === 'station_not_found') {
+                    if (pinErr) {
+                        pinErr.classList.remove('hidden');
+                        pinErr.innerHTML = `❌ Станция не найдена в таблице <code>stations</code> в Supabase.`;
+                    }
+                } else {
+                    const left = (typeof data.attempts_left === 'number') ? data.attempts_left : 0;
+                    if (pinErr) {
+                        pinErr.classList.remove('hidden');
+                        pinErr.innerHTML = `❌ Неверный ПИН-код! Осталось попыток: <b class="text-white">${left}</b>`;
+                    }
+                }
+
+                if (inputElem) {
+                    inputElem.value = '';
+                    if (!data.locked) inputElem.focus();
+                }
+            } catch(err) {
+                console.error('[Auth] Exception during server PIN verification:', err);
+                if (pinErr) {
+                    pinErr.classList.remove('hidden');
+                    pinErr.innerHTML = `⚠️ Сбой сети при проверке ПИН-кода. Проверьте интернет.`;
+                }
+            } finally {
+                _stoAuthSubmitting = false;
+                if (loginBtn) {
+                    if (prevBtnText) loginBtn.innerText = prevBtnText;
+                    if (!getStoPinLockoutState().isLocked) {
+                        loginBtn.disabled = false;
+                        loginBtn.classList.remove('opacity-40', 'cursor-not-allowed');
+                    }
+                }
+            }
         }
 
         function simulateStoFobScan() {
@@ -2926,8 +3082,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                     stationWhatsapp: stoMatch.stationWhatsapp || '+7 (701) 599-11-18',
                     stationGisUrl: stoMatch.stationGisUrl || '',
                     stationAddress: stoMatch.stationAddress || '',
-                    stationCity: stoMatch.stationCity || '',
-                    pinCode: String(stoMatch.pin || '1234').trim()
+                    stationCity: stoMatch.stationCity || ''
                 };
                 updateStoHeaderUI();
                 openStoAuthModal(stoMatch.chipUid);
@@ -3000,6 +3155,8 @@ window.$RefreshSig$ = () => (type) => type;</script>
 
                         if (foundRow) {
                             matched = (foundRow.data && typeof foundRow.data === 'object') ? { ...foundRow, ...foundRow.data } : foundRow;
+                            matched.syncedToSupabase = true;
+                            delete matched.pendingLocalSync;
                             // Save to local list for offline caching
                             list.push(matched);
                             try { localStorage.setItem('mobil1_sto_all_diagnostics', JSON.stringify(list)); } catch(e) {}
@@ -3251,6 +3408,8 @@ window.$RefreshSig$ = () => (type) => type;</script>
 
                         if (foundRow) {
                             matched = (foundRow.data && typeof foundRow.data === 'object') ? { ...foundRow, ...foundRow.data } : foundRow;
+                            matched.syncedToSupabase = true;
+                            delete matched.pendingLocalSync;
                             // Cache in local list
                             list.push(matched);
                             try { localStorage.setItem('mobil1_sto_all_diagnostics', JSON.stringify(list)); } catch(e) {}
@@ -3405,7 +3564,9 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 carYear: state.carYear,
                 licensePlate: state.licensePlate,
                 accessPin: state.accessPin,
-                timestamp: new Date().toLocaleDateString('ru-RU')
+                timestamp: new Date().toLocaleDateString('ru-RU'),
+                syncedToSupabase: false,
+                pendingLocalSync: true
             };
             
             let list = [];
@@ -3423,13 +3584,15 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 return targetFob && itemFob && itemFob === targetFob;
             });
 
+            let recordToSync = vehicleRecord;
             if (existingIndex >= 0) {
                 const foreign = isCarFromAnotherStation(list[existingIndex]);
                 if (foreign) {
                     alert(`⛔ Ошибка сохранения!\n\nАвтомобиль закреплен за партнерским СТО "${foreign.stationName}".\nПерепривязка на вашей станции заблокирована правилом изоляции.`);
                     return;
                 }
-                list[existingIndex] = { ...list[existingIndex], ...vehicleRecord };
+                recordToSync = { ...list[existingIndex], ...vehicleRecord };
+                list[existingIndex] = recordToSync;
             } else {
                 list.push(vehicleRecord);
             }
@@ -3440,8 +3603,10 @@ window.$RefreshSig$ = () => (type) => type;</script>
             
             // Sync to Supabase cloud in background with explicit feedback
             if (typeof saveToSupabaseDirect === 'function' && state.fobId) {
-                saveToSupabaseDirect(vehicleRecord).then(res => {
+                const linkedFobId = state.fobId;
+                saveToSupabaseDirect(recordToSync).then(res => {
                     if (res && res.success) {
+                        markRecordAsSynced(linkedFobId);
                         showNotificationToast("✓ Брелок привязан и синхронизирован с Supabase!");
                     } else {
                         showNotificationToast("⚠️ Брелок сохранен на терминале (ожидает сети Supabase)");
@@ -3906,8 +4071,9 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 history: fullHistory
             };
             
-            // Mark record as unsynced initially
+            // Mark record as unsynced initially (queued for offline retry if cloud save fails)
             record.syncedToSupabase = false;
+            record.pendingLocalSync = true;
 
             // Remove existing record with same fobId if any (to support overwrites/updates)
             const recFob = normalizeFob(record.fobId);
@@ -4107,9 +4273,12 @@ window.$RefreshSig$ = () => (type) => type;</script>
             let successCount = 0;
             let lastError = '';
 
-            for (const rec of list) {
+            const ownRecords = list.filter(rec => rec && !isCarFromAnotherStation(rec));
+
+            for (const rec of ownRecords) {
                 const res = await saveToSupabaseDirect(rec);
                 if (res.success) {
+                    markRecordAsSynced(rec.fobId || rec.fob_id);
                     successCount++;
                 } else if (res.error) {
                     lastError = res.error;
@@ -4122,7 +4291,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
             }
 
             if (successCount > 0) {
-                alert(`✓ Синхронизация с Supabase выполнена прямо из браузера!\n\nУспешно отправлено записей: ${successCount} из ${list.length}`);
+                alert(`✓ Синхронизация с Supabase выполнена прямо из браузера!\n\nУспешно отправлено записей: ${successCount} из ${ownRecords.length}`);
             } else {
                 alert(`⚠️ Не удалось отправлять данные в Supabase.\n\nПодробности: ${lastError || 'Проверьте правильность URL, ключа и наличие таблицы diagnostics в вашей БД Supabase.'}`);
             }
@@ -4134,9 +4303,11 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 if (!stored) return;
                 let list = JSON.parse(stored);
                 let updated = false;
+                const cleanTarget = normalizeFob(fobId);
                 list = list.map(item => {
-                    if ((item.fobId || item.fob_id) === fobId) {
+                    if (item && normalizeFob(item.fobId || item.fob_id) === cleanTarget) {
                         item.syncedToSupabase = true;
+                        delete item.pendingLocalSync;
                         updated = true;
                     }
                     return item;
@@ -4161,7 +4332,8 @@ window.$RefreshSig$ = () => (type) => type;</script>
             if (!list || list.length === 0) return;
 
             for (const item of list) {
-                if (!item.syncedToSupabase) {
+                // Only sync records explicitly queued locally on this terminal and belonging to this station
+                if (item && item.pendingLocalSync === true && !isCarFromAnotherStation(item)) {
                     const res = await saveToSupabaseDirect(item);
                     if (res.success) {
                         markRecordAsSynced(item.fobId || item.fob_id);
@@ -4730,15 +4902,38 @@ window.$RefreshSig$ = () => (type) => type;</script>
                         }
                     }
 
-                    const matchingRows = (existingRows || []).filter(r => isBannerForStation(r, currentStation, stationId));
+                    let matchingRows = (existingRows || []).filter(r => isBannerForStation(r, currentStation, stationId));
+                    if (matchingRows.length === 0 && currentStationAnnouncement && currentStationAnnouncement.id) {
+                        const directMatch = (existingRows || []).find(r => String(r.id) === String(currentStationAnnouncement.id));
+                        if (directMatch) matchingRows = [directMatch];
+                    }
+                    if (matchingRows.length === 0 && existingRows && existingRows.length > 0) {
+                        const activeBanners = existingRows.filter(r => (r.is_active === true || r.is_active === 'true' || r.is_active === 1) && (r.target === 'client' || !r.target));
+                        if (activeBanners.length > 0) matchingRows = activeBanners;
+                    }
 
                     // Deactivate matching rows in Supabase
                     if (matchingRows.length > 0) {
                         const idsToDisable = matchingRows.map(r => r.id);
-                        await client
+                        // Attempt 1: Safe update with is_active: false and updated_at
+                        let updateRes = await client
                             .from('banners')
                             .update({ is_active: false, updated_at: new Date().toISOString() })
                             .in('id', idsToDisable);
+
+                        // Attempt 2: If updated_at fails (column doesn't exist), retry without updated_at
+                        if (updateRes && updateRes.error) {
+                            console.warn('[disableStoAnnouncementNow] Attempt 1 failed, retrying without updated_at:', updateRes.error);
+                            updateRes = await client
+                                .from('banners')
+                                .update({ is_active: false })
+                                .in('id', idsToDisable);
+                        }
+
+                        if (updateRes && updateRes.error) {
+                            supabaseError = updateRes.error;
+                            console.error('[disableStoAnnouncementNow error]', updateRes.error);
+                        }
                     }
                 } catch (err) {
                     console.error('[disableStoAnnouncementNow error]', err);
@@ -4779,18 +4974,30 @@ window.$RefreshSig$ = () => (type) => type;</script>
             }
             if (saveBtn) saveBtn.disabled = false;
 
-            if (statusMsg) {
-                statusMsg.className = 'text-xs p-3 rounded-xl text-center font-bold bg-emerald-950/90 border border-emerald-500/60 text-emerald-300 block space-y-1';
-                statusMsg.innerHTML = `
-                    <div class="text-sm">✅ Объявление снято с публикации!</div>
-                    <div class="text-[11px] text-emerald-200 font-normal">Показ в клиентском портале полностью отключен для СТО "${currentStation}".</div>
-                `;
-                statusMsg.classList.remove('hidden');
-            }
+            if (supabaseError) {
+                const errMsg = supabaseError.message || supabaseError.details || supabaseError.code || JSON.stringify(supabaseError);
+                if (statusMsg) {
+                    statusMsg.className = 'text-xs p-3 rounded-xl text-center font-semibold bg-amber-950/90 border border-amber-500/60 text-amber-200 block space-y-1.5 text-left';
+                    statusMsg.innerHTML = `
+                        <div class="font-bold text-amber-200 text-center">⚠️ В памяти отключено, но в Supabase ошибка:</div>
+                        <div class="font-mono text-[11px] text-amber-300 bg-amber-950/60 p-2 rounded border border-amber-900/60 break-words">${errMsg}</div>
+                    `;
+                    statusMsg.classList.remove('hidden');
+                }
+            } else {
+                if (statusMsg) {
+                    statusMsg.className = 'text-xs p-3 rounded-xl text-center font-bold bg-emerald-950/90 border border-emerald-500/60 text-emerald-300 block space-y-1';
+                    statusMsg.innerHTML = `
+                        <div class="text-sm">✅ Объявление снято с публикации!</div>
+                        <div class="text-[11px] text-emerald-200 font-normal">Показ в клиентском портале полностью отключен для СТО "${currentStation}".</div>
+                    `;
+                    statusMsg.classList.remove('hidden');
+                }
 
-            setTimeout(() => {
-                closeStoAnnouncementModal();
-            }, 1000);
+                setTimeout(() => {
+                    closeStoAnnouncementModal();
+                }, 1000);
+            }
         }
 
         async function handleAnnouncementFormSubmit(e) {
@@ -4801,7 +5008,12 @@ window.$RefreshSig$ = () => (type) => type;</script>
             const statusMsg = document.getElementById('announcement-status-msg');
             const saveBtn = document.getElementById('btn-save-announcement');
 
+            const shouldBeActive = toggle ? toggle.checked : true;
             const text = (textarea ? textarea.value : '').trim();
+
+            if (!shouldBeActive) {
+                return disableStoAnnouncementNow();
+            }
 
             if (!text) {
                 if (statusMsg) {
@@ -4811,9 +5023,6 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 }
                 return;
             }
-
-            // Respect user toggle state
-            const shouldBeActive = toggle ? toggle.checked : true;
 
             if (saveBtn) {
                 saveBtn.disabled = true;
@@ -4996,7 +5205,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
             }
         }
 
-        // Initialize on load
+        // Initialize on load (unified async bootstrap so station registry is synced before handling queryFob)
         (async () => {
             const ok = await loadStoProfile();
             if (!ok) {
@@ -5007,54 +5216,54 @@ window.$RefreshSig$ = () => (type) => type;</script>
             renderPostTabs();
             updateNetworkStatusUI();
             loadCurrentStationAnnouncement();
-        })();
 
-        // Auto-process scanned fob from URL parameter if redirected from client portal or tag tap
-        const urlParams = new URLSearchParams(window.location.search);
-        const queryFob = urlParams.get('fob') || urlParams.get('fobId') || urlParams.get('scanFob');
-        if (queryFob && !currentUnregisteredTarget) {
-            const cleanQueryFob = queryFob.trim();
-            const upperQueryFob = cleanQueryFob.toUpperCase();
-            const registry = getStoChipRegistry();
-            const stoMatch = registry.find(s => 
-                String(s.chipUid || '').toUpperCase() === upperQueryFob ||
-                normalizeFob(s.chipUid) === normalizeFob(cleanQueryFob) ||
-                String(s.stationId || '').toUpperCase() === upperQueryFob
-            );
+            // Auto-process scanned fob from URL parameter strictly after station registry sync
+            const urlParams = new URLSearchParams(window.location.search);
+            const queryFob = urlParams.get('fob') || urlParams.get('fobId') || urlParams.get('scanFob');
+            if (queryFob && !currentUnregisteredTarget) {
+                const cleanQueryFob = queryFob.trim();
+                const upperQueryFob = cleanQueryFob.toUpperCase();
+                const registry = getStoChipRegistry();
+                const stoMatch = registry.find(s => 
+                    String(s.chipUid || '').toUpperCase() === upperQueryFob ||
+                    normalizeFob(s.chipUid) === normalizeFob(cleanQueryFob) ||
+                    String(s.stationId || '').toUpperCase() === upperQueryFob
+                );
 
-            if (stoMatch) {
-                // STO chip passed as fob! Always prompt for PIN code!
-                sessionStorage.removeItem('sto_session_authorized');
-                activeStoProfile = {
-                    stationId: stoMatch.stationId,
-                    stoFobId: stoMatch.chipUid,
-                    stationName: stoMatch.stationName,
-                    stationWhatsapp: stoMatch.stationWhatsapp || '+7 (701) 599-11-18',
-                    stationGisUrl: stoMatch.stationGisUrl || '',
-                    stationAddress: stoMatch.stationAddress || '',
-                    stationCity: stoMatch.stationCity || '',
-                    pinCode: String(stoMatch.pin || '1234').trim()
-                };
-                updateStoHeaderUI();
-                openStoAuthModal(stoMatch.chipUid);
-            } else if (upperQueryFob.startsWith('STO') || upperQueryFob.startsWith('CHIP') || upperQueryFob.includes('STATION') || upperQueryFob.includes('MASTER')) {
-                // Unregistered STO key fob passed via URL!
-                showUnregisteredStationBlockScreen(cleanQueryFob);
-            } else if (isStoSessionAuthorized()) {
-                setTimeout(() => {
-                    if (typeof processScannedFobUid === 'function') {
-                        processScannedFobUid(cleanQueryFob);
-                    }
-                }, 300);
-            } else {
-                window._pendingQueryFob = cleanQueryFob;
-                openStoAuthModal(activeStoProfile.stoFobId);
+                if (stoMatch) {
+                    // STO chip passed as fob! Always prompt for PIN code!
+                    sessionStorage.removeItem('sto_session_authorized');
+                    activeStoProfile = {
+                        stationId: stoMatch.stationId,
+                        stoFobId: stoMatch.chipUid,
+                        stationName: stoMatch.stationName,
+                        stationWhatsapp: stoMatch.stationWhatsapp || '+7 (701) 599-11-18',
+                        stationGisUrl: stoMatch.stationGisUrl || '',
+                        stationAddress: stoMatch.stationAddress || '',
+                        stationCity: stoMatch.stationCity || ''
+                    };
+                    updateStoHeaderUI();
+                    openStoAuthModal(stoMatch.chipUid);
+                } else if (upperQueryFob.startsWith('STO') || upperQueryFob.startsWith('CHIP') || upperQueryFob.includes('STATION') || upperQueryFob.includes('MASTER')) {
+                    // Unregistered STO key fob passed via URL!
+                    showUnregisteredStationBlockScreen(cleanQueryFob);
+                } else if (isStoSessionAuthorized()) {
+                    setTimeout(() => {
+                        if (typeof processScannedFobUid === 'function') {
+                            processScannedFobUid(cleanQueryFob);
+                        }
+                    }, 300);
+                } else {
+                    window._pendingQueryFob = cleanQueryFob;
+                    openStoAuthModal(activeStoProfile.stoFobId);
+                }
             }
-        }
 
-        setTimeout(() => {
-            autoSyncPendingRecordsToSupabase();
-        }, 1500);
+            setTimeout(() => {
+                autoSyncPendingRecordsToSupabase();
+            }, 1500);
+        })();
     </script>
 </body>
 </html>
+
