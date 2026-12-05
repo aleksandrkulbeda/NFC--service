@@ -82,7 +82,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
             } catch(e) {}
         })();
     </script>
-<script src="/_aistudio-iframe.js?v=6634132a"></script></head>
+<script src="/_aistudio-iframe.js?v=659ba4cc"></script></head>
 <body class="bg-[#030914] text-slate-100 font-sans min-h-screen selection:bg-orange-500 selection:text-white flex flex-col items-center justify-start sm:p-4">
     <!-- STATION BINDING TOAST NOTIFICATION (Appears when post is configured via ?sto=...) -->
     <div id="station-bound-toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden transition-all duration-300 max-w-sm w-[90%] pointer-events-none">
@@ -427,7 +427,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                         <div class="space-y-1.5">
                             <!-- Масляный -->
                             <label class="flex items-center space-x-3 bg-slate-950/40 p-2 border border-slate-900 rounded-xl cursor-default">
-                                <input type="checkbox" checked id="oil-filter-check" readonly onclick="return false;" class="w-4.5 h-4.5 rounded text-emerald-600 bg-slate-900 border-slate-700 pointer-events-none focus:ring-0">
+                                <input type="checkbox" checked id="oil-filter-check" readonly onclick="return false;" class="w-4 h-4 rounded text-emerald-600 bg-slate-900 border-slate-700 pointer-events-none focus:ring-0">
                                 <div class="flex-grow">
                                     <div class="flex justify-between items-center">
                                         <span class="text-xs font-semibold text-slate-200" data-i18n="filterOil">Масляный фильтр</span>
@@ -439,7 +439,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
 
                             <!-- Воздушный -->
                             <label class="flex items-center space-x-3 bg-slate-950/40 p-2 border border-slate-900 rounded-xl cursor-default">
-                                <input type="checkbox" checked id="air-filter-check" readonly onclick="return false;" class="w-4.5 h-4.5 rounded text-emerald-600 bg-slate-900 border-slate-700 pointer-events-none focus:ring-0">
+                                <input type="checkbox" checked id="air-filter-check" readonly onclick="return false;" class="w-4 h-4 rounded text-emerald-600 bg-slate-900 border-slate-700 pointer-events-none focus:ring-0">
                                 <div class="flex-grow">
                                     <div class="flex justify-between items-center">
                                         <span class="text-xs font-semibold text-slate-200" data-i18n="filterAir">Воздушный фильтр</span>
@@ -451,7 +451,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
 
                             <!-- Топливный -->
                             <label class="flex items-center space-x-3 bg-slate-950/40 p-2 border border-slate-900 rounded-xl cursor-default">
-                                <input type="checkbox" checked id="fuel-filter-check" readonly onclick="return false;" class="w-4.5 h-4.5 rounded text-emerald-600 bg-slate-900 border-slate-700 pointer-events-none focus:ring-0">
+                                <input type="checkbox" checked id="fuel-filter-check" readonly onclick="return false;" class="w-4 h-4 rounded text-emerald-600 bg-slate-900 border-slate-700 pointer-events-none focus:ring-0">
                                 <div class="flex-grow">
                                     <div class="flex justify-between items-center">
                                         <span class="text-xs font-semibold text-slate-200" data-i18n="filterFuel">Топливный фильтр</span>
@@ -463,7 +463,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
 
                             <!-- Салонный -->
                             <label class="flex items-center space-x-3 bg-slate-950/40 p-2 border border-slate-900 rounded-xl cursor-default">
-                                <input type="checkbox" checked id="cabin-filter-check" readonly onclick="return false;" class="w-4.5 h-4.5 rounded text-emerald-600 bg-slate-900 border-slate-700 pointer-events-none focus:ring-0">
+                                <input type="checkbox" checked id="cabin-filter-check" readonly onclick="return false;" class="w-4 h-4 rounded text-emerald-600 bg-slate-900 border-slate-700 pointer-events-none focus:ring-0">
                                 <div class="flex-grow">
                                     <div class="flex justify-between items-center">
                                         <span class="text-xs font-semibold text-slate-200" data-i18n="filterCabin">Салонный фильтр</span>
@@ -1007,7 +1007,6 @@ window.$RefreshSig$ = () => (type) => type;</script>
             const name = String(stData.name || stData.station_name || '').trim();
             const phone = String(stData.phone || stData.whatsapp || stData.station_phone || '').trim();
             const gisUrl = String(stData.gis_url || stData.station_gis_url || stData.gis || '').trim();
-            const pin = String(stData.pin || '1234');
             const city = String(stData.city || 'СТО');
 
             const profile = {
@@ -1016,7 +1015,6 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 stationName: name,
                 stationWhatsapp: phone,
                 stationGisUrl: gisUrl,
-                pinCode: pin,
                 stationCity: city
             };
 
@@ -1057,8 +1055,7 @@ window.$RefreshSig$ = () => (type) => type;</script>
                     stationName: name,
                     stationWhatsapp: phone,
                     stationGisUrl: gisUrl,
-                    stationCity: city,
-                    pin: pin
+                    stationCity: city
                 };
 
                 if (regIdx >= 0) {
@@ -1229,13 +1226,22 @@ window.$RefreshSig$ = () => (type) => type;</script>
                     return;
                 }
 
-                // Query stations table in Supabase
-                const { data, error } = await _supabaseClient
-                    .from('stations')
-                    .select('*');
+                // Query public stations via safe RPC (never exposes pin column)
+                let data = null;
+                let error = null;
+                const rpcRes = await _supabaseClient.rpc('get_public_stations');
+                if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+                    data = rpcRes.data;
+                } else {
+                    const fallbackRes = await _supabaseClient
+                        .from('stations')
+                        .select('id, name, phone, gis_url, address, city, fob_id');
+                    data = fallbackRes.data;
+                    error = fallbackRes.error;
+                }
 
                 if (error || !Array.isArray(data)) {
-                    console.warn('[StationBinding] Supabase stations table error:', error);
+                    console.warn('[StationBinding] Supabase stations query error:', error);
                     clearStationFromUI(cleanId);
                     return;
                 }
@@ -1258,7 +1264,6 @@ window.$RefreshSig$ = () => (type) => type;</script>
                         name: match.name || match.station_name || ('СТО ' + match.id),
                         phone: match.phone || match.whatsapp || match.station_phone || '',
                         gis_url: match.gis_url || match.station_gis_url || match.gis || '',
-                        pin: match.pin || '1234',
                         city: match.city || match.station_city || 'СТО'
                     };
 
@@ -1291,80 +1296,49 @@ window.$RefreshSig$ = () => (type) => type;</script>
             }
         }
 
-        // Load all saved diagnostics from localStorage (used for offline cache)
+        const CLIENT_VEHICLE_CACHE_KEY = 'mobil1_client_viewed_vehicles';
+
+        // Strip sensitive owner PII & access PIN fields before storing/displaying on client
+        function sanitizeClientVehicle(rawCar) {
+            if (!rawCar || typeof rawCar !== 'object') return null;
+            const merged = (rawCar.data && typeof rawCar.data === 'object')
+                ? { ...rawCar, ...rawCar.data }
+                : { ...rawCar };
+            const secretKeys = [
+                'accessPin', 'access_pin', 'pinCode', 'clientPin', 'pin',
+                'ownerPhone', 'owner_phone', 'clientPhone', 'client_phone', 'phone',
+                'formData', 'pendingLocalSync'
+            ];
+            secretKeys.forEach((k) => { delete merged[k]; });
+            if (merged.data && typeof merged.data === 'object') {
+                const cleanNested = { ...merged.data };
+                secretKeys.forEach((k) => { delete cleanNested[k]; });
+                merged.data = cleanNested;
+            }
+            return merged;
+        }
+
+        // Load only vehicles explicitly opened on this client device (sanitized offline cache)
         function getSavedCars() {
             let records = [];
             try {
-                const stored = localStorage.getItem('mobil1_sto_all_diagnostics');
+                const stored = localStorage.getItem(CLIENT_VEHICLE_CACHE_KEY);
                 if (stored) {
-                    records = JSON.parse(stored);
+                    const parsed = JSON.parse(stored);
+                    if (Array.isArray(parsed)) {
+                        records = parsed.map(sanitizeClientVehicle).filter(Boolean);
+                    }
                 }
             } catch (e) {
-                console.error("Ошибка при чтении localStorage:", e);
+                console.error("Ошибка при чтении локального кеша клиента:", e);
             }
-            return Array.isArray(records) ? records : [];
+            return records;
         }
 
-        // Fetch non-confidential diagnostics from cloud (Supabase or server) and update local cache in background
+        // Security: never bulk-download other customers' vehicles into client localStorage.
+        // Specific vehicles are fetched strictly on demand via Supabase RPC (get_vehicle_by_fob / get_vehicle_by_plate_pin).
         function syncAndLoadFromCloud(callback) {
-            const handleCloudData = (cloudRecords) => {
-                if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
-                    const localRecords = getSavedCars();
-                    const merged = [...localRecords];
-                    
-                    cloudRecords.forEach(rawItem => {
-                        const item = (rawItem.data && typeof rawItem.data === 'object') ? { ...rawItem, ...rawItem.data } : rawItem;
-                        const cleanFob = normalizeFob(item.fobId || item.fob_id || rawItem.fob_id || rawItem.fobId);
-                        const cleanPlate = normalizePlate(item.licensePlate || item.carPlate || item.carNumber || item.car_number);
-                        if (!cleanFob && !cleanPlate) return;
-
-                        const existingIdx = merged.findIndex(localCar => {
-                            const lFob = normalizeFob(localCar.fobId || localCar.fob_id);
-                            const lPlate = normalizePlate(localCar.licensePlate || localCar.carPlate || localCar.carNumber || localCar.car_number);
-                            // Strict exact matching ONLY - no partial substring confusion
-                            if (cleanFob && lFob && cleanFob === lFob) return true;
-                            if (cleanPlate && lPlate && cleanPlate === lPlate) return true;
-                            return false;
-                        });
-
-                        if (existingIdx >= 0) {
-                            // Supabase cloud data replaces local cache item for this exact car
-                            merged[existingIdx] = item;
-                        } else {
-                            merged.push(item);
-                        }
-                    });
-                    
-                    try {
-                        localStorage.setItem('mobil1_sto_all_diagnostics', JSON.stringify(merged));
-                    } catch(e) {}
-                    
-                    if (callback) callback(merged);
-                } else {
-                    if (callback) callback(getSavedCars());
-                }
-            };
-
-            // Direct browser fetch from Supabase (for static hosting or real-time cloud data)
-            const client = getSupabaseClient();
-            if (client) {
-                client.from('diagnostics')
-                    .select('*')
-                    .order('updated_at', { ascending: false })
-                    .limit(30)
-                    .then(({ data, error }) => {
-                        if (!error && Array.isArray(data)) {
-                            handleCloudData(data);
-                        } else {
-                            if (callback) callback(getSavedCars());
-                        }
-                    })
-                    .catch(() => {
-                        if (callback) callback(getSavedCars());
-                    });
-            } else {
-                if (callback) callback(getSavedCars());
-            }
+            if (callback) callback(getSavedCars());
         }
 
         // populate picker element with list if present
@@ -1444,57 +1418,57 @@ window.$RefreshSig$ = () => (type) => type;</script>
         }
 
         // =========================================================================
-        // CLIENT PIN BRUTE-FORCE LOCKOUT PROTECTION (5 ATTEMPTS -> 1 HOUR LOCKOUT)
+        // SERVER-ENFORCED CLIENT PIN LOCKOUT UI (BACKED BY SUPABASE RPC)
         // =========================================================================
-        const CLIENT_PIN_LOCKOUT_MS = 60 * 60 * 1000; // 1 hour lockout
         const CLIENT_PIN_MAX_ATTEMPTS = 5;
+        let _clientPinCountdownTimer = null;
 
-        function getClientPinLockoutState() {
-            try {
-                const lockoutUntil = parseInt(localStorage.getItem('client_pin_lockout_until') || '0', 10);
-                const attempts = parseInt(localStorage.getItem('client_pin_failed_attempts') || '0', 10);
-                const now = Date.now();
-                if (lockoutUntil && now < lockoutUntil) {
-                    return { isLocked: true, remainingMs: lockoutUntil - now, attempts };
-                }
-                if (lockoutUntil && now >= lockoutUntil) {
-                    localStorage.removeItem('client_pin_lockout_until');
-                    localStorage.removeItem('client_pin_failed_attempts');
-                    return { isLocked: false, remainingMs: 0, attempts: 0 };
-                }
-                return { isLocked: false, remainingMs: 0, attempts };
-            } catch(e) {
-                return { isLocked: false, remainingMs: 0, attempts: 0 };
-            }
-        }
-
-        function recordClientPinFailure() {
-            try {
-                let attempts = parseInt(localStorage.getItem('client_pin_failed_attempts') || '0', 10) + 1;
-                localStorage.setItem('client_pin_failed_attempts', attempts);
-                if (attempts >= CLIENT_PIN_MAX_ATTEMPTS) {
-                    const lockoutUntil = Date.now() + CLIENT_PIN_LOCKOUT_MS;
-                    localStorage.setItem('client_pin_lockout_until', lockoutUntil);
-                }
-                return attempts;
-            } catch(e) {
-                return 1;
-            }
-        }
-
-        function resetClientPinLockout() {
+        function clearLegacyClientPinLockoutStorage() {
             try {
                 localStorage.removeItem('client_pin_lockout_until');
                 localStorage.removeItem('client_pin_failed_attempts');
             } catch(e) {}
         }
 
-        // Strict Cloud-First Vehicle Search & Loader
+        function stopClientPinLockoutCountdown() {
+            if (_clientPinCountdownTimer) {
+                clearInterval(_clientPinCountdownTimer);
+                _clientPinCountdownTimer = null;
+            }
+        }
+
+        function renderServerClientLockoutNotice(statusEl, remainingSec) {
+            stopClientPinLockoutCountdown();
+            if (!statusEl) return;
+            const untilMs = Date.now() + Math.max(1, Number(remainingSec) || 60) * 1000;
+            const paint = () => {
+                const remSec = Math.max(0, Math.ceil((untilMs - Date.now()) / 1000));
+                if (remSec <= 0) {
+                    stopClientPinLockoutCountdown();
+                    statusEl.classList.add('hidden');
+                    return;
+                }
+                const mins = Math.floor(remSec / 60);
+                const secs = remSec % 60;
+                const timeStr = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+                statusEl.innerHTML = (currentLang === 'kk')
+                    ? `⛔ 5 қате әрекеттен кейін ПИН-кодты енгізу 1 сағатқа бұғатталды (қалды: <b>${timeStr}</b>). Тікелей кіру үшін телефонды NFC-салпыншаққа тигізіңіз.`
+                    : `⛔ Ввод ПИН-кода заблокирован на 1 час после 5 неверных попыток (осталось <b>${timeStr}</b>). Для прямого входа приложите телефон к NFC-брелоку.`;
+                statusEl.className = "text-xs py-2.5 px-3 rounded-xl bg-red-950/70 border border-red-700/60 text-red-200 text-center font-medium leading-relaxed";
+                statusEl.classList.remove('hidden');
+            };
+            paint();
+            _clientPinCountdownTimer = setInterval(paint, 1000);
+        }
+
+        // Strict Cloud-First Vehicle Search & Loader (Targeted Supabase RPCs only)
         async function fetchAndDisplayVehicle(rawQuery, isFobDirect = false) {
             const input = document.getElementById('entry-plate-input') || document.getElementById('search-plate-input');
             const statusEl = document.getElementById('entry-status-msg') || document.getElementById('search-plate-status');
             const cacheBadge = document.getElementById('fast-cache-badge');
             const dict = translations[currentLang] || translations.ru;
+
+            stopClientPinLockoutCountdown();
 
             const target = String(rawQuery || (input ? input.value : '')).trim();
             if (!target) {
@@ -1523,69 +1497,50 @@ window.$RefreshSig$ = () => (type) => type;</script>
             }
 
             await ensureSupabaseConfig();
-
-            let matched = null;
-            let isCloudSource = false;
-            let cloudQueryFailed = false;
-
             const client = getSupabaseClient();
 
             // =========================================================================
-            // PATH 1: DIRECT NFC FOB SCAN (STRICT FOB ID MATCHING ONLY)
+            // PATH 1: DIRECT NFC FOB SCAN (TARGETED RPC get_vehicle_by_fob)
             // =========================================================================
             if (isFobDirect) {
                 const cleanFob = normalizeFob(target);
+                let matched = null;
+                let isCloudSource = false;
+                let cloudQueryFailed = false;
 
-                // 1. Direct point query in Supabase diagnostics table using .in() to cover standard and '#' forms in one request
                 if (client && !window._supabaseTableMissing) {
                     try {
-                        const targetFobs = [cleanFob, '#' + cleanFob];
-                        const { data: d1, error: e1 } = await client
-                            .from('diagnostics')
-                            .select('*')
-                            .in('fob_id', targetFobs)
-                            .order('updated_at', { ascending: false })
-                            .limit(1);
-
-                        if (!e1 && Array.isArray(d1) && d1.length > 0) {
-                            matched = (d1[0].data && typeof d1[0].data === 'object') ? { ...d1[0], ...d1[0].data } : d1[0];
-                            isCloudSource = true;
-                        }
-
-                        // Fallback: check nested JSON field data->>fobId if fob_id column did not match
-                        if (!matched) {
-                            const { data: dJson, error: eJson } = await client
-                                .from('diagnostics')
-                                .select('*')
-                                .filter('data->>fobId', 'in', `("${cleanFob}","#${cleanFob}")`)
-                                .order('updated_at', { ascending: false })
-                                .limit(1);
-
-                            if (!eJson && Array.isArray(dJson) && dJson.length > 0) {
-                                matched = (dJson[0].data && typeof dJson[0].data === 'object') ? { ...dJson[0], ...dJson[0].data } : dJson[0];
+                        const { data: rpcRes, error: rpcErr } = await client.rpc('get_vehicle_by_fob', {
+                            p_fob: cleanFob
+                        });
+                        if (!rpcErr && rpcRes && typeof rpcRes === 'object') {
+                            if (rpcRes.ok === true && rpcRes.vehicle) {
+                                matched = sanitizeClientVehicle(rpcRes.vehicle);
                                 isCloudSource = true;
                             }
+                        } else if (rpcErr) {
+                            console.warn("Supabase get_vehicle_by_fob RPC error:", rpcErr);
+                            cloudQueryFailed = true;
                         }
                     } catch(e) {
-                        console.warn("Supabase fob query error:", e);
+                        console.warn("Supabase fob RPC exception:", e);
                         cloudQueryFailed = true;
                     }
                 } else {
                     cloudQueryFailed = true;
                 }
 
-                // 2. Offline fallback ONLY if network or cloud query failed:
-                // Check localStorage for the EXACT fobId only
+                // Offline fallback ONLY if network/cloud query failed: exact fob match from sanitized client cache
                 if (!matched && cloudQueryFailed) {
                     const cars = getSavedCars();
-                    matched = cars.find(c => {
+                    const foundLocal = cars.find(c => {
                         if (c.fobId === 'DEMO-PREVIEW-PORSCHE') return false;
                         const f = normalizeFob(c.fobId || c.fob_id);
                         return f === cleanFob;
                     });
+                    if (foundLocal) matched = sanitizeClientVehicle(foundLocal);
                 }
 
-                // If found: save to local storage cache & render logbook
                 if (matched) {
                     if (isCloudSource) {
                         saveCarToLocalStorage(matched);
@@ -1618,25 +1573,9 @@ window.$RefreshSig$ = () => (type) => type;</script>
             }
 
             // =========================================================================
-            // PATH 2: LICENSE PLATE SEARCH WITH 4-DIGIT PIN SECURITY & LOCKOUT
+            // PATH 2: LICENSE PLATE + 4-DIGIT PIN (STRICT SERVER-SIDE RPC & LOCKOUT)
             // =========================================================================
-            // 0. Check Brute-Force Lockout State (5 failed attempts -> 1 hour lockout)
-            const lockout = getClientPinLockoutState();
-            if (lockout.isLocked) {
-                showEntryScreen();
-                const totalSec = Math.ceil(lockout.remainingMs / 1000);
-                const mins = Math.floor(totalSec / 60);
-                const secs = totalSec % 60;
-                const timeStr = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-                if (statusEl) {
-                    statusEl.innerHTML = (currentLang === 'kk')
-                        ? `⛔ 5 қате әрекеттен кейін ПИН-кодты енгізу 1 сағатқа бұғатталды (қалды: <b>${timeStr}</b>). Тікелей кіру үшін телефонды NFC-салпыншаққа тигізіңіз.`
-                        : `⛔ Ввод ПИН-кода заблокирован на 1 час после 5 неверных попыток (осталось <b>${timeStr}</b>). Для прямого входа приложите телефон к NFC-брелоку.`;
-                    statusEl.className = "text-xs py-2.5 px-3 rounded-xl bg-red-950/70 border border-red-700/60 text-red-200 text-center font-medium leading-relaxed";
-                    statusEl.classList.remove('hidden');
-                }
-                return;
-            }
+            clearLegacyClientPinLockoutStorage();
 
             const cleanPlate = normalizePlate(target);
             const pinCodeInput = document.getElementById('entry-pin-code') || document.getElementById('entry-phone-digits');
@@ -1655,142 +1594,81 @@ window.$RefreshSig$ = () => (type) => type;</script>
                 return;
             }
 
-            // 1. Primary: Search in Supabase Cloud
-            if (client && !window._supabaseTableMissing) {
-                try {
-                    // Method A: Server-Side Secure RPC Function (Zero client-side PIN leak)
-                    try {
-                        const { data: rpcData, error: rpcErr } = await client
-                            .rpc('get_vehicle_by_plate_pin', { p_plate: cleanPlate, p_pin: enteredPin });
-                        if (!rpcErr && rpcData) {
-                            matched = (rpcData.data && typeof rpcData.data === 'object') ? { ...rpcData, ...rpcData.data } : rpcData;
-                            isCloudSource = true;
-                        }
-                    } catch(eRpc) {
-                        // RPC function not yet installed in Supabase SQL editor; proceed to direct query
-                    }
-
-                    // Method B: Direct indexed column search if table has license_plate column
-                    if (!matched) {
-                        const { data: colData, error: colErr } = await client
-                            .from('diagnostics')
-                            .select('*')
-                            .eq('license_plate', cleanPlate)
-                            .order('updated_at', { ascending: false })
-                            .limit(1);
-
-                        if (!colErr && Array.isArray(colData) && colData.length > 0) {
-                            const row = colData[0];
-                            matched = (row.data && typeof row.data === 'object') ? { ...row, ...row.data } : row;
-                            isCloudSource = true;
-                        }
-                    }
-
-                    // Method C: Targeted JSON filter data->>licensePlate (no fragile .or commas)
-                    if (!matched) {
-                        const { data: jData1, error: jErr1 } = await client
-                            .from('diagnostics')
-                            .select('*')
-                            .filter('data->>licensePlate', 'ilike', cleanPlate)
-                            .order('updated_at', { ascending: false })
-                            .limit(1);
-
-                        if (!jErr1 && Array.isArray(jData1) && jData1.length > 0) {
-                            const row = jData1[0];
-                            matched = (row.data && typeof row.data === 'object') ? { ...row, ...row.data } : row;
-                            isCloudSource = true;
-                        }
-                    }
-
-                    // Method D: Targeted JSON filter data->>carNumber fallback
-                    if (!matched) {
-                        const { data: jData2, error: jErr2 } = await client
-                            .from('diagnostics')
-                            .select('*')
-                            .filter('data->>carNumber', 'ilike', cleanPlate)
-                            .order('updated_at', { ascending: false })
-                            .limit(1);
-
-                        if (!jErr2 && Array.isArray(jData2) && jData2.length > 0) {
-                            const row = jData2[0];
-                            matched = (row.data && typeof row.data === 'object') ? { ...row, ...row.data } : row;
-                            isCloudSource = true;
-                        }
-                    }
-                } catch(e) {
-                    console.warn("Supabase plate query error:", e);
+            if (!client || window._supabaseTableMissing || !navigator.onLine) {
+                showEntryScreen();
+                if (statusEl) {
+                    statusEl.innerText = (currentLang === 'kk')
+                        ? "⚠️ ПИН-кодты тексеру үшін интернет байланысы қажет."
+                        : "⚠️ Для проверки ПИН-кода и загрузки сервисной книжки требуется подключение к интернету.";
+                    statusEl.className = "text-xs py-2 px-3 rounded-xl bg-amber-950/60 border border-amber-800/40 text-amber-300 text-center font-medium";
+                    statusEl.classList.remove('hidden');
                 }
-            }
-
-            // 2. Offline fallback for plate search (only exact match from local cache)
-            if (!matched) {
-                const cars = getSavedCars();
-                matched = cars.find(c => {
-                    if (c.fobId === 'DEMO-PREVIEW-PORSCHE') return false;
-                    const p = normalizePlate(c.licensePlate || c.carPlate || c.carNumber || c.car_number);
-                    return p && p === cleanPlate;
-                });
-            }
-
-            // 3. Security Verification: verify 4-digit PIN code against the registered vehicle
-            if (matched) {
-                const rawCarPin = String(
-                    matched.accessPin || matched.access_pin || matched.pinCode || matched.clientPin || 
-                    matched.ownerPhone || matched.formData?.accessPin || ''
-                ).trim();
-                const carPinDigits = rawCarPin.replace(/\D/g, '');
-
-                let pinMatches = false;
-                if (carPinDigits.length >= 4) {
-                    pinMatches = carPinDigits.slice(-4) === enteredPin.slice(-4);
-                } else {
-                    // Backward-compatibility: if legacy vehicle was registered without a PIN on STO, permit access
-                    pinMatches = true;
-                }
-
-                if (!pinMatches) {
-                    matched = null; // Deny access and do not reveal car existence!
-                }
-            }
-
-            // If found and verified -> Display digital logbook and reset any failed attempts!
-            if (matched) {
-                resetClientPinLockout();
-                if (isCloudSource) {
-                    saveCarToLocalStorage(matched);
-                }
-                if (statusEl) statusEl.classList.add('hidden');
-                showLogbookScreen();
-                renderCarData(matched);
-                if (cacheBadge) {
-                    if (isCloudSource) {
-                        cacheBadge.classList.add('hidden');
-                    } else {
-                        cacheBadge.classList.remove('hidden');
-                        cacheBadge.classList.add('flex');
-                    }
-                }
-                if (input) input.value = '';
-                if (pinCodeInput) pinCodeInput.value = '';
                 return;
             }
 
-            // If not found or PIN code mismatch -> Record failure and enforce lockout protection
-            const failAttempts = recordClientPinFailure();
-            const remainingAttempts = CLIENT_PIN_MAX_ATTEMPTS - failAttempts;
-            showEntryScreen();
-            if (statusEl) {
-                if (remainingAttempts <= 0) {
-                    statusEl.innerHTML = (currentLang === 'kk')
-                        ? `⛔ 5 қате әрекеттен кейін ПИН-кодты енгізу 1 сағатқа бұғатталды. Тікелей кіру үшін телефонды NFC салпыншағына тигізіңіз.`
-                        : `⛔ 5 неверных попыток! Ввод ПИН-кода заблокирован на 1 час. Для прямого входа приложите телефон к NFC-брелоку.`;
-                } else {
+            try {
+                const { data: rpcRes, error: rpcErr } = await client.rpc('get_vehicle_by_plate_pin', {
+                    p_plate: cleanPlate,
+                    p_pin: enteredPin
+                });
+
+                if (rpcErr || !rpcRes || typeof rpcRes !== 'object') {
+                    console.error('[ClientAuth] get_vehicle_by_plate_pin RPC error:', rpcErr);
+                    showEntryScreen();
+                    if (statusEl) {
+                        statusEl.innerText = (currentLang === 'kk')
+                            ? "⚠️ Сервермен байланыс қатесі. Қайталап көріңіз."
+                            : "⚠️ Ошибка проверки на сервере Supabase. Попробуйте ещё раз.";
+                        statusEl.className = "text-xs py-2 px-3 rounded-xl bg-amber-950/60 border border-amber-800/40 text-amber-300 text-center font-medium";
+                        statusEl.classList.remove('hidden');
+                    }
+                    return;
+                }
+
+                // 1. Server verified vehicle + strict 4-digit PIN match
+                if (rpcRes.ok === true && rpcRes.vehicle) {
+                    const matched = sanitizeClientVehicle(rpcRes.vehicle);
+                    if (matched) {
+                        saveCarToLocalStorage(matched);
+                        if (statusEl) statusEl.classList.add('hidden');
+                        showLogbookScreen();
+                        renderCarData(matched);
+                        if (cacheBadge) cacheBadge.classList.add('hidden');
+                        if (input) input.value = '';
+                        if (pinCodeInput) pinCodeInput.value = '';
+                        return;
+                    }
+                }
+
+                // 2. Server reported brute-force lockout (5 attempts -> 1 hour)
+                if (rpcRes.locked === true) {
+                    showEntryScreen();
+                    renderServerClientLockoutNotice(statusEl, rpcRes.remaining_seconds || 3600);
+                    return;
+                }
+
+                // 3. Vehicle not found, no PIN configured on car, or PIN mismatch
+                const remainingAttempts = (typeof rpcRes.attempts_left === 'number')
+                    ? Math.max(0, Math.floor(rpcRes.attempts_left))
+                    : 0;
+                showEntryScreen();
+                if (statusEl) {
                     statusEl.innerHTML = (currentLang === 'kk')
                         ? `❌ Автокөлік табылмады немесе ПИН-код қате. Қалған әрекеттер: <b class="text-white">${remainingAttempts}</b>.`
                         : `❌ Автомобиль не найден или неверно указан ПИН-код доступа. Осталось попыток: <b class="text-white">${remainingAttempts}</b>.`;
+                    statusEl.className = "text-xs py-2 px-3 rounded-xl bg-red-950/60 border border-red-800/50 text-red-300 text-center font-medium leading-relaxed";
+                    statusEl.classList.remove('hidden');
                 }
-                statusEl.className = "text-xs py-2 px-3 rounded-xl bg-red-950/60 border border-red-800/50 text-red-300 text-center font-medium leading-relaxed";
-                statusEl.classList.remove('hidden');
+            } catch(e) {
+                console.error('[ClientAuth] Plate+PIN RPC exception:', e);
+                showEntryScreen();
+                if (statusEl) {
+                    statusEl.innerText = (currentLang === 'kk')
+                        ? "⚠️ Желі қатесі. Кейінірек қайталап көріңіз."
+                        : "⚠️ Ошибка сети при проверке ПИН-кода. Попробуйте ещё раз.";
+                    statusEl.className = "text-xs py-2 px-3 rounded-xl bg-amber-950/60 border border-amber-800/40 text-amber-300 text-center font-medium";
+                    statusEl.classList.remove('hidden');
+                }
             }
         }
 
@@ -2339,8 +2217,8 @@ window.$RefreshSig$ = () => (type) => type;</script>
         // 🔑 НАСТРОЙКИ SUPABASE (Вставьте ваши URL и Ключ доступа прямо сюда):
         // =========================================================================
         const SUPABASE_CONFIG = {
-            url: "https://nrqsfkpomswnjwlencgk.supabase.co", // Например: "https://your-project.supabase.co"
-            key: "sb_publishable_umhXgBNXFXzLNdh7tI4O_w_2fTDdNlW"  // Например: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+            url: "", // Например: "https://nrqsfkpomswnjwlencgk.supabase.co"
+            key: ""  // Например: "sb_publishable_umhXgBNXFXzLNdh7tI4O_w_2fTDdNlW"
         };
 
         // Utility: allow setting Supabase credentials dynamically from browser console or URL
@@ -2353,17 +2231,6 @@ window.$RefreshSig$ = () => (type) => type;</script>
         };
 
         function getSupabaseConfig() {
-            // Check URL query parameters for dynamic setup (e.g. ?sb_url=...&sb_key=...)
-            try {
-                const p = new URLSearchParams(window.location.search);
-                const qUrl = p.get('supabase_url') || p.get('sb_url') || p.get('sbUrl');
-                const qKey = p.get('supabase_key') || p.get('sb_key') || p.get('sbKey') || p.get('anon_key');
-                if (qUrl && qKey) {
-                    localStorage.setItem('mobil1_supabase_url', qUrl.trim());
-                    localStorage.setItem('mobil1_supabase_key', qKey.trim());
-                }
-            } catch(e) {}
-
             const url = (
                 window._supabaseServerUrl || 
                 SUPABASE_CONFIG.url || 
@@ -2603,11 +2470,12 @@ window.$RefreshSig$ = () => (type) => type;</script>
             }
         });
 
-        // Save record to local storage cache for instant offline sub-50ms loads
+        // Save sanitized single record to isolated client cache for offline access (no PINs or owner phones)
         function saveCarToLocalStorage(car) {
-            if (!car) return;
-            const fob = normalizeFob(car.fobId || car.fob_id);
-            const plate = normalizePlate(car.licensePlate || car.carPlate || car.carNumber || car.car_number);
+            const safeCar = sanitizeClientVehicle(car);
+            if (!safeCar) return;
+            const fob = normalizeFob(safeCar.fobId || safeCar.fob_id);
+            const plate = normalizePlate(safeCar.licensePlate || safeCar.carPlate || safeCar.carNumber || safeCar.car_number);
             if (!fob && !plate) return;
 
             try {
@@ -2620,20 +2488,23 @@ window.$RefreshSig$ = () => (type) => type;</script>
                     return false;
                 });
 
+                const cachedCar = { ...safeCar, syncedToSupabase: true };
+                delete cachedCar.pendingLocalSync;
+
                 if (idx >= 0) {
-                    records[idx] = car; // Authoritative update with fresh server object
+                    records[idx] = cachedCar; // Authoritative update with fresh server object
                 } else {
-                    records.unshift(car);
+                    records.unshift(cachedCar);
                 }
-                localStorage.setItem('mobil1_sto_all_diagnostics', JSON.stringify(records));
+                localStorage.setItem(CLIENT_VEHICLE_CACHE_KEY, JSON.stringify(records.slice(0, 10)));
             } catch (e) {
                 console.warn("Failed to cache car to localStorage:", e);
             }
         }
 
-        // Event listener for cross-interface storage coordination (keeps data in sync without forcing screen change)
+        // Event listener for cross-tab client cache sync
         window.addEventListener('storage', (e) => {
-            if (e.key === 'mobil1_sto_all_diagnostics') {
+            if (e.key === CLIENT_VEHICLE_CACHE_KEY) {
                 updateFobPicker();
             }
         });
